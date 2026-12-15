@@ -1,0 +1,266 @@
+name: dataagent
+
+x-backend-environment: &backend-environment
+  PROJECT_NAME: ${PROJECT_NAME:?Variable not set}
+  SECRET_KEY: ${SECRET_KEY:?Variable not set}
+  FIRST_SUPERUSER: ${FIRST_SUPERUSER:?Variable not set}
+  FIRST_SUPERUSER_PASSWORD: ${FIRST_SUPERUSER_PASSWORD:?Variable not set}
+  DATABASE_URL: ${CONTAINER_DATABASE_URL:?Variable not set}
+  LOG_LEVEL: ${LOG_LEVEL:-INFO}
+  WORKFLOWS_ENABLED: ${WORKFLOWS_ENABLED:-false}
+  CLEANING_ENABLED: ${CLEANING_ENABLED:-false}
+  ANALYSIS_WORKFLOWS_ENABLED: ${ANALYSIS_WORKFLOWS_ENABLED:-false}
+  REPORT_WORKFLOWS_ENABLED: ${REPORT_WORKFLOWS_ENABLED:-false}
+  P4_MAX_REVISIONS: ${P4_MAX_REVISIONS:-20}
+  P4_REVIEW_SECONDS: ${P4_REVIEW_SECONDS:-560}
+  P3_EXECUTION_BUDGET: ${P3_EXECUTION_BUDGET:-}
+  P3_VERIFICATION_BUDGET: ${P3_VERIFICATION_BUDGET:-}
+  P3_METRICS_PER_BATCH: ${P3_METRICS_PER_BATCH:-8}
+  P3_MODEL_BUDGET: ${P3_MODEL_BUDGET:-192}
+  P3_TOKEN_BUDGET: ${P3_TOKEN_BUDGET:-0}
+  P3_DEADLINE_SECONDS: ${P3_DEADLINE_SECONDS:-600}
+
+x-backend-security: &backend-security
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+
+x-queue-environment: &queue-environment
+  <<: *backend-environment
+  REDIS_ENABLED: "true"
+  REDIS_HOST: ${REDIS_HOST:-redis}
+  REDIS_PORT: ${REDIS_PORT:-6379}
+  REDIS_NAMESPACE: ${REDIS_NAMESPACE:-local}
+  REDIS_APP_DB: ${REDIS_APP_DB:-0}
+  REDIS_APP_USERNAME: ${REDIS_APP_USERNAME:-dataagent_app}
+  REDIS_APP_PASSWORD: ${REDIS_APP_PASSWORD:-}
+  REDIS_BROKER_DB: ${REDIS_BROKER_DB:-1}
+  REDIS_BROKER_USERNAME: ${REDIS_BROKER_USERNAME:-dataagent_broker}
+  REDIS_BROKER_PASSWORD: ${REDIS_BROKER_PASSWORD:-}
+  REDIS_CONNECT_TIMEOUT: ${REDIS_CONNECT_TIMEOUT:-1}
+  REDIS_READ_TIMEOUT: ${REDIS_READ_TIMEOUT:-2}
+  PROGRESS_STREAM_ENABLED: ${PROGRESS_STREAM_ENABLED:-false}
+  ANALYSIS_LEASE_SECONDS: ${ANALYSIS_LEASE_SECONDS:-45}
+  ANALYSIS_EXECUTION_LIMIT: ${ANALYSIS_EXECUTION_LIMIT:-2}
+  ANALYSIS_USER_EXECUTION_LIMIT: ${ANALYSIS_USER_EXECUTION_LIMIT:-1}
+  ANALYSIS_AGENT: ${ANALYSIS_AGENT:-mock}
+  DEERFLOW_ENDPOINT: ${DEERFLOW_ENDPOINT:-http://host.docker.internal:18088}
+  DEERFLOW_INTERNAL_TOKEN: ${DEERFLOW_INTERNAL_TOKEN:-}
+  DEERFLOW_DEADLINE_SECONDS: ${DEERFLOW_DEADLINE_SECONDS:-75}
+
+services:
+
+  proxy:
+    image: traefik:v3.7
+    volumes:
+      # Add Docker as a mounted volume, so that Traefik can read the labels of other services
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    command:
+      # Enable Docker in Traefik, so that it reads labels from Docker services
+      - --providers.docker
+      # Do not expose all Docker services, only the ones explicitly exposed
+      - --providers.docker.exposedbydefault=false
+      # Create an entrypoint "http" listening on port 80
+      - --entrypoints.http.address=:80
+      # Enable the Traefik log, for configurations and errors
+      - --log
+
+  db:
+    image: ${MYSQL_IMAGE:-mysql:8.4}
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_0900_as_ci"]
+    healthcheck:
+      test: ["CMD-SHELL", 'MYSQL_PWD="$$MYSQL_PASSWORD" mysql --protocol=tcp -h 127.0.0.1 -u "$$MYSQL_USER" "$$MYSQL_DATABASE" -e "SELECT 1" >/dev/null']
+      interval: 10s
+      retries: 5
+      start_period: 30s
+      timeout: 10s
+    volumes:
+      - dataagent-mysql:/var/lib/mysql
+    environment:
+      MYSQL_DATABASE: ${MYSQL_DATABASE:?Set the DataAgent env file}
+      MYSQL_USER: ${MYSQL_USER:?Variable not set}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Variable not set}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Variable not set}
+
+  redis:
+    profiles: [redis]
+    image: redis:8.10.4-alpine@sha256:8685dec4bd1a1a8957f9dd07e9b61221c5b6fcf3d338e734838a71a1e522bb24
+    command: ["redis-server", "/etc/dataagent/redis.conf"]
+    restart: unless-stopped
+    cpus: 1.0
+    mem_limit: 256m
+    pids_limit: 64
+    cap_drop: [ALL]
+    cap_add: [CHOWN, SETGID, SETUID]
+    security_opt: [no-new-privileges:true]
+    networks: [redis-private]
+    volumes:
+      - dataagent-redis:/data
+      - ./deployment/redis.conf:/etc/dataagent/redis.conf:ro
+    secrets:
+      - dataagent_redis_acl
+      - dataagent_redis_health
+    healthcheck:
+      test: ["CMD-SHELL", 'REDISCLI_AUTH="$$(cat /run/secrets/dataagent_redis_health)" redis-cli --user dataagent_health ping 2>/dev/null | grep -qx PONG']
+      interval: 2s
+      timeout: 1s
+      retries: 15
+      start_period: 5s
+
+
+  adminer:
+    image: adminer
+    depends_on:
+      - db
+    environment:
+      - ADMINER_DESIGN=pepa-linha-dark
+    labels:
+      # Enable Traefik for this service
+      - traefik.enable=true
+      # Route HTTP traffic for the Adminer subdomain
+      - traefik.http.routers.adminer-http.rule=Host(`adminer.${DOMAIN:-localhost}`)
+      - traefik.http.routers.adminer-http.entrypoints=http
+      # Define the port inside of the Docker service to use
+      - traefik.http.services.adminer.loadbalancer.server.port=8080
+
+  prestart:
+    <<: *backend-security
+    image: ${COMPOSE_PROJECT_NAME:-dataagent}-backend:local
+    pull_policy: never
+    restart: "no"
+    command: ["bash", "scripts/prestart.sh"]
+    depends_on:
+      db:
+        condition: service_healthy
+    environment: *backend-environment
+
+  backend:
+    <<: *backend-security
+    image: ${COMPOSE_PROJECT_NAME:-dataagent}-backend:local
+    # A fixed name within each Compose project prevents horizontal scaling.
+    container_name: ${COMPOSE_PROJECT_NAME:-dataagent}-backend-1
+    depends_on:
+      db:
+        condition: service_healthy
+      prestart:
+        condition: service_completed_successfully
+    ports:
+      - "127.0.0.1:${BACKEND_HOST_PORT:-8000}:8000"
+    networks: [default, redis-private]
+    environment:
+      <<: *backend-environment
+      FRONTEND_HOST: ${FRONTEND_HOST:-http://localhost:5173}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      EMAILS_FROM_EMAIL: ${EMAILS_FROM_EMAIL:-}
+      SENTRY_DSN: ${SENTRY_DSN:-}
+      DATASET_UPLOAD_MAX_BYTES: ${DATASET_UPLOAD_MAX_BYTES:-20971520}
+      DATASET_MAX_CONCURRENT_UPLOADS: ${DATASET_MAX_CONCURRENT_UPLOADS:-3}
+      DATASET_STORAGE_ROOT: /app/storage/datasets
+      REPORT_STORAGE_ROOT: /app/storage/reports
+      ANALYSIS_MAX_CONCURRENT: ${ANALYSIS_MAX_CONCURRENT:-1}
+      ANALYSIS_EXECUTION: ${ANALYSIS_EXECUTION:-local}
+      ANALYSIS_AGENT: ${ANALYSIS_AGENT:-mock}
+      DEERFLOW_ENDPOINT: ${DEERFLOW_ENDPOINT:-http://host.docker.internal:18088}
+      DEERFLOW_INTERNAL_TOKEN: ${DEERFLOW_INTERNAL_TOKEN:-}
+      DEERFLOW_APPROVED_INPUT_SHA256: ${DEERFLOW_APPROVED_INPUT_SHA256:-}
+      ANALYSIS_QUEUE_LIMIT: ${ANALYSIS_QUEUE_LIMIT:-32}
+      DEERFLOW_DEADLINE_SECONDS: ${DEERFLOW_DEADLINE_SECONDS:-75}
+      REDIS_ENABLED: ${REDIS_ENABLED:-false}
+      REDIS_HOST: ${REDIS_HOST:-redis}
+      REDIS_PORT: ${REDIS_PORT:-6379}
+      REDIS_NAMESPACE: ${REDIS_NAMESPACE:-local}
+      REDIS_APP_DB: ${REDIS_APP_DB:-0}
+      REDIS_APP_USERNAME: ${REDIS_APP_USERNAME:-dataagent_app}
+      REDIS_APP_PASSWORD: ${REDIS_APP_PASSWORD:-}
+      REDIS_MAX_CONNECTIONS: ${REDIS_MAX_CONNECTIONS:-16}
+      REDIS_CONNECT_TIMEOUT: ${REDIS_CONNECT_TIMEOUT:-1}
+      REDIS_READ_TIMEOUT: ${REDIS_READ_TIMEOUT:-2}
+      PROGRESS_STREAM_ENABLED: ${PROGRESS_STREAM_ENABLED:-false}
+      PROGRESS_STREAM_CONNECTIONS: ${PROGRESS_STREAM_CONNECTIONS:-8}
+      RATE_LIMIT_ENABLED: ${RATE_LIMIT_ENABLED:-false}
+      RATE_LIMIT_USER_ENABLED: ${RATE_LIMIT_USER_ENABLED:-true}
+      RATE_LIMIT_USER_MAX_REQUESTS: ${RATE_LIMIT_USER_MAX_REQUESTS:-10}
+      RATE_LIMIT_USER_WINDOW_MS: ${RATE_LIMIT_USER_WINDOW_MS:-60000}
+      RATE_LIMIT_GLOBAL_ENABLED: ${RATE_LIMIT_GLOBAL_ENABLED:-true}
+      RATE_LIMIT_GLOBAL_MAX_REQUESTS: ${RATE_LIMIT_GLOBAL_MAX_REQUESTS:-120}
+      RATE_LIMIT_GLOBAL_WINDOW_MS: ${RATE_LIMIT_GLOBAL_WINDOW_MS:-60000}
+    volumes:
+      - dataagent-datasets:/app/storage/datasets
+      - dataagent-reports:/app/storage/reports
+
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/api/v1/utils/readiness/', timeout=4).close()"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      target: backend
+    labels:
+      # Enable Traefik for this service
+      - traefik.enable=true
+
+      # Define the port inside of the Docker service to use
+      - traefik.http.services.backend.loadbalancer.server.port=8000
+
+      # Route HTTP traffic for this domain
+      - traefik.http.routers.backend-http.rule=Host(`${DOMAIN:-localhost}`)
+      - traefik.http.routers.backend-http.entrypoints=http
+
+  worker:
+    <<: *backend-security
+    profiles: [queue]
+    image: ${COMPOSE_PROJECT_NAME:-dataagent}-backend:local
+    pull_policy: never
+    init: true
+    stop_grace_period: 690s
+    command: ["celery", "-A", "app.services.queue_worker:app", "worker", "--pool=prefork", "--hostname=dataagent@%h", "--without-gossip", "--without-mingle", "--without-heartbeat", "--loglevel=INFO"]
+    depends_on:
+      prestart:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    networks: [default, redis-private]
+    environment:
+      <<: *queue-environment
+      ANALYSIS_WORKER_SLOTS: ${ANALYSIS_WORKER_SLOTS:-1}
+      DATASET_STORAGE_ROOT: /app/storage/datasets
+      REPORT_STORAGE_ROOT: /app/storage/reports
+      DEERFLOW_APPROVED_INPUT_SHA256: ${DEERFLOW_APPROVED_INPUT_SHA256:-}
+    volumes:
+      - dataagent-datasets:/app/storage/datasets:${WORKER_DATASET_MODE:-ro}
+      - dataagent-reports:/app/storage/reports
+
+  publisher:
+    <<: *backend-security
+    profiles: [queue]
+    image: ${COMPOSE_PROJECT_NAME:-dataagent}-backend:local
+    pull_policy: never
+    init: true
+    command: ["python", "-m", "app.services.outbox"]
+    depends_on:
+      prestart:
+        condition: service_completed_successfully
+    networks: [default, redis-private]
+    environment: *queue-environment
+
+
+volumes:
+  dataagent-mysql:
+  dataagent-datasets:
+  dataagent-reports:
+  dataagent-redis:
+
+networks:
+  redis-private:
+    internal: true
+
+secrets:
+  dataagent_redis_acl:
+    file: ${REDIS_ACL_FILE:-.dataagent/redis-local/users.acl}
+  dataagent_redis_health:
+    file: ${REDIS_HEALTH_PASSWORD_FILE:-.dataagent/redis-local/health-password}

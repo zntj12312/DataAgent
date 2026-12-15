@@ -1,0 +1,10 @@
+name: dataagent-p1
+display_name: DataAgent Document Extraction
+description: Extract structured candidate values from bounded document evidence.
+model: p1-extraction-offline
+tool_groups: [p1-extraction]
+skills: []
+mcp_plugins: []
+allowed_subagents: []
+memory_enabled: false
+thinking_enabled: false

@@ -1,0 +1,11 @@
+
+name: dataagent-p3
+display_name: DataAgent Structured Analysis
+description: Draft analyses within an authorized dataset scope and submit executed results.
+model: p3-analysis-offline
+tool_groups: [p3-analysis]
+skills: []
+mcp_plugins: []
+allowed_subagents: []
+memory_enabled: false
+thinking_enabled: false

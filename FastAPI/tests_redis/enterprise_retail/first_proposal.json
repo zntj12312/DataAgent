@@ -1,0 +1,144 @@
+{
+  "plan": {
+    "analysis_goal": "分析P3数据范围内各门店经营表现：净收入、月度目标达成、活动/品类/渠道销售、缺货与销售关系",
+    "metric_definitions": [
+      {
+        "id": "net_by_store",
+        "method": "sum",
+        "field": "net",
+        "unit": "分"
+      },
+      {
+        "id": "net_by_month",
+        "method": "sum",
+        "field": "net",
+        "unit": "分"
+      },
+      {
+        "id": "month_net_vs_target",
+        "method": "sum",
+        "field": "month_net",
+        "unit": "分"
+      },
+      {
+        "id": "target_sum",
+        "method": "sum",
+        "field": "target",
+        "unit": "分"
+      },
+      {
+        "id": "campaign_net_by_campaign",
+        "method": "sum",
+        "field": "campaign_net",
+        "unit": "分"
+      },
+      {
+        "id": "campaign_coupon_by_channel",
+        "method": "sum",
+        "field": "campaign_coupon",
+        "unit": "分"
+      },
+      {
+        "id": "net_by_category",
+        "method": "sum",
+        "field": "net",
+        "unit": "分"
+      },
+      {
+        "id": "profit_by_store",
+        "method": "sum",
+        "field": "profit",
+        "unit": "分"
+      },
+      {
+        "id": "day_net_by_stockout",
+        "method": "sum",
+        "field": "day_net",
+        "unit": "分"
+      },
+      {
+        "id": "hours_by_stockout",
+        "method": "sum",
+        "field": "hours",
+        "unit": "小时"
+      }
+    ],
+    "dimensions": [],
+    "metric_scopes": {
+      "net_by_store": {
+        "dimensions": [
+          "store"
+        ],
+        "time_range": null
+      },
+      "net_by_month": {
+        "dimensions": [
+          "month"
+        ],
+        "time_range": null
+      },
+      "month_net_vs_target": {
+        "dimensions": [
+          "store",
+          "month"
+        ],
+        "time_range": null
+      },
+      "target_sum": {
+        "dimensions": [
+          "store",
+          "month"
+        ],
+        "time_range": null
+      },
+      "campaign_net_by_campaign": {
+        "dimensions": [
+          "campaign"
+        ],
+        "time_range": null
+      },
+      "campaign_coupon_by_channel": {
+        "dimensions": [
+          "channel"
+        ],
+        "time_range": null
+      },
+      "net_by_category": {
+        "dimensions": [
+          "category"
+        ],
+        "time_range": null
+      },
+      "profit_by_store": {
+        "dimensions": [
+          "store"
+        ],
+        "time_range": null
+      },
+      "day_net_by_stockout": {
+        "dimensions": [
+          "stockout"
+        ],
+        "time_range": null
+      },
+      "hours_by_stockout": {
+        "dimensions": [
+          "stockout"
+        ],
+        "time_range": null
+      }
+    },
+    "expected_outputs": [
+      "table",
+      "chart"
+    ],
+    "assumptions": [
+      "净收入分与成本/毛利分按分保留",
+      "month_net 与 target 为每门店每月一行口径"
+    ],
+    "implementation_notes": "净收入/毛利/品类/门店来自主表行；month_net、target、day_net、hours、campaign_net、campaign_coupon 分别来自各自视图行。",
+    "filters": [],
+    "time_range": null
+  },
+  "rejection": "analysis_metric_limit"
+}

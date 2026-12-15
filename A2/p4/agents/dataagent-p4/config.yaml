@@ -1,0 +1,10 @@
+name: dataagent-p4
+display_name: DataAgent Report Preparation
+description: Organize report sections and approved evidence before Office rendering.
+model: p4-report-offline
+tool_groups: []
+skills: []
+mcp_plugins: []
+allowed_subagents: []
+memory_enabled: false
+thinking_enabled: false

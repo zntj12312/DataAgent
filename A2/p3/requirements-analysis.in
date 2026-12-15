@@ -1,0 +1,2 @@
+# NumPy is already pinned and provided by the P2 AIO vendor.
+scipy==1.15.3

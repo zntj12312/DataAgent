@@ -1,0 +1,5 @@
+ARG P1_IMAGE=dataagent-p1-aio:local
+FROM ${P1_IMAGE}
+COPY p2/requirements-cleaning.txt /opt/dataagent-p2/requirements.txt
+RUN python3 -m pip install --no-cache-dir --only-binary=:all: --require-hashes --target /opt/dataagent-p2/vendor -r /opt/dataagent-p2/requirements.txt
+COPY p2/__init__.py p2/cleaning.py p2/verification.py p2/quality.py p2/runner_entry.py /opt/dataagent-p2/p2/

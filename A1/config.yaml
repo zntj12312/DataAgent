@@ -1,0 +1,68 @@
+config_version: 63
+
+models:
+  - name: a1-offline
+    display_name: A1 offline fixture
+    use: offline_model:FixtureModel
+    model: a1-offline
+    supports_thinking: false
+    supports_vision: false
+
+tools:
+  - name: read_file
+    group: file:read
+    use: deerflow.sandbox.tools:read_file_tool
+  - name: write_file
+    group: file:write
+    use: deerflow.sandbox.tools:write_file_tool
+
+authorization:
+  enabled: true
+  fail_closed: true
+  default_role: user
+  provider:
+    use: deerflow.authz.rbac:RbacAuthorizationProvider
+    config:
+      roles:
+        user: &fixture_role
+          tools: {allow: [read_file, write_file, present_files]}
+          routes:
+            allow: [threads:create, threads:read, threads:write, runs:create, runs:read]
+          models: {allow: [a1-offline]}
+          skills: {allow: []}
+          sandbox: {allow: "*"}
+          plugin_actions: {allow: []}
+          plugin_management: {allow: []}
+        internal: *fixture_role
+
+auth:
+  local:
+    allow_registration: false
+  oidc:
+    enabled: false
+
+sandbox:
+  use: deerflow.sandbox.local:LocalSandboxProvider
+  allow_host_bash: false
+
+database:
+  backend: sqlite
+  sqlite_dir: sqlite
+
+stream_bridge:
+  type: memory
+
+run_events:
+  backend: db
+
+title: {enabled: false}
+summarization: {enabled: false}
+memory: {enabled: false, injection_enabled: false}
+tool_search: {enabled: false}
+task_continuity: {enabled: false}
+skill_evolution: {enabled: false}
+scheduler: {enabled: false}
+mcp_tasks: {enabled: false}
+subagent_batches: {enabled: false}
+channel_connections: {enabled: false}
+uploads: {auto_convert_documents: false}
