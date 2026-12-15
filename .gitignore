@@ -31,6 +31,8 @@ artifacts/
 *.pdf
 !A2/a5/fixtures/*.csv
 !A2/tests/fixtures/*.csv
+!examples/ops.csv
+!examples/transactions.csv
 # Generated files and local tooling
 .venv/
 node_modules/
