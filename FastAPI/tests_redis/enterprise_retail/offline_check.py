@@ -8,10 +8,10 @@ from uuid import uuid5, NAMESPACE_URL
 for phase in (2, 1, 3, 4):
     sys.path[:0] = [f"/opt/dataagent-p{phase}", f"/opt/dataagent-p{phase}/vendor"]
 
-from p1.parser import parse_document
-from p2.quality import DatasetValidationService
-from p2.verification import DUCKDB_CONFIG
-from p4.office import inspect_template
+from documents.parser import parse_document
+from cleaning.quality import DatasetValidationService
+from cleaning.verification import DUCKDB_CONFIG
+from reporting.office import inspect_template
 import duckdb
 
 ROOT = Path("/case")

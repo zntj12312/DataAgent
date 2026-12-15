@@ -21,7 +21,7 @@ def main(case):
         R1_TEST_BACKEND_IMAGE="dataagent-v12-native-backend:local",
         R3_NATIVE_AIO_IMAGE="dataagent-v12-native-aio:local",
         MYSQL_IMAGE="mysql:8.4@sha256:8c233bad33d520a7aae1c1e619c3a9775f4a1ba2d463d692fada04ec7f40be00",
-        R3_AGENT_ROOT=str(root.parent / "A2"), R3_DEERFLOW_ROOT=str(root.parent / "DeerFlow"),
+        R3_AGENT_ROOT=str(root.parent / "agent"), R3_DEERFLOW_ROOT=str(root.parent / "DeerFlow"),
         DATAAGENT_ENV_FILE=".p5-synthetic", PROJECT_NAME="Enterprise offline intake",
         SECRET_KEY=uuid4().hex + uuid4().hex, FIRST_SUPERUSER="retail@example.com",
         FIRST_SUPERUSER_PASSWORD=uuid4().hex, DATABASE_URL="mysql+pymysql://placeholder@127.0.0.1:1/placeholder",

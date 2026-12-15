@@ -16,7 +16,7 @@ Write-Output $source
 if ($LASTEXITCODE) { throw 'Generation failed' }
 & $python -B -X utf8 "$PSScriptRoot/oracle.py" $source
 if ($LASTEXITCODE) { throw 'Independent baseline failed' }
-& $python -B -X utf8 "$PSScriptRoot/budget.py" "$root/../A2" | Set-Content "$proof/budget.json" -Encoding ascii
+& $python -B -X utf8 "$PSScriptRoot/budget.py" "$root/../agent" | Set-Content "$proof/budget.json" -Encoding ascii
 if ($LASTEXITCODE) { throw 'Ledger check failed' }
 $dockerArguments = @(
     'run', '--rm', '--pull', 'never', '--network', 'none', '--user', '65534:65534',

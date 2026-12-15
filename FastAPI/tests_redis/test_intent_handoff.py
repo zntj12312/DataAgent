@@ -1,4 +1,4 @@
-"""Cross-repository replay. Only use synthetic receipts from the isolated A2 test."""
+"""Cross-repository replay. Only use synthetic receipts from the isolated agent test."""
 
 import json
 import os

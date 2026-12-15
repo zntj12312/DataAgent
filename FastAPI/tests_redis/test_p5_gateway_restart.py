@@ -38,8 +38,8 @@ pytestmark = pytest.mark.skipif(
 # Lengthen the synthetic candidate to 3.5 seconds within the real operator's
 # four-second limit so the host can observe the Linux container before the kill.
 OFFLINE_MODEL = '''
-from p3.agent_contracts import STAGE
-from p3.offline import OfflineAnalysisModel
+from analysis.agent_contracts import STAGE
+from analysis.offline import OfflineAnalysisModel
 
 DELAY = """
 from datetime import datetime, timedelta
@@ -72,7 +72,7 @@ def configure_offline_probe(tmp_path, monkeypatch):
             + f"\nenv['PYTHONPATH'] = {str(tmp_path)!r} + os.pathsep + env['PYTHONPATH']"
             + """
 for model in body["models"]:
-    if model["use"] == "p3.offline:OfflineAnalysisModel":
+    if model["use"] == "analysis.offline:OfflineAnalysisModel":
         model["use"] = "p5_gateway_probe:SlowAnalysisModel"
         break
 else:

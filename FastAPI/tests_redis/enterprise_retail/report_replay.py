@@ -24,7 +24,7 @@ ROOT = Path(__file__).resolve().parents[2]
 RETAIL = ROOT / ".dataagent/enterprise-retail-ebe62609"
 PRIOR = RETAIL / "review/guided-live-9283a8d4a4"
 GATEWAY = ROOT / ".dataagent/r3g-a6d1bc2e"
-LEDGER = ROOT.parent / "A2/.runtime/a31-deepseek/budget.sqlite3"
+LEDGER = ROOT.parent / "agent/.runtime/a31-deepseek/budget.sqlite3"
 FINGERPRINT = "8f203dd7ca5abd23b6226ac148f02318838a50460925dfe01e59f6eff8b42ed3"
 IMAGE = "sha256:c4cf04a476e9031bc05e0fdf843ce6d0d56924dcb107e9b18eeb9e9a4521518d"
 
@@ -307,7 +307,7 @@ def draft_fixture(relative, records):
     restore = """
 from pathlib import Path
 import sys, json
-from p4.journal import Journal
+from reporting.journal import Journal
 journal = Journal(Path(sys.argv[1]))
 if journal.path.exists():
     raise ValueError("fixture_not_empty")
@@ -318,7 +318,7 @@ for operation, key, resource, result in json.load(sys.stdin.buffer):
 """
     subprocess.run(
         [
-            str(ROOT.parent / "A1/.runtime/venv/Scripts/python.exe"),
+            str(ROOT.parent / "gateway/.runtime/venv/Scripts/python.exe"),
             "-B",
             "-E",
             "-s",
@@ -326,7 +326,7 @@ for operation, key, resource, result in json.load(sys.stdin.buffer):
             restore,
             str(dest / "p4-report.sqlite3"),
         ],
-        cwd=ROOT.parent / "A2",
+        cwd=ROOT.parent / "agent",
         input=json.dumps(records, ensure_ascii=False).encode(),
         check=True,
     )
@@ -453,7 +453,7 @@ def main():
         os.environ.pop(name, None)
     folder = RETAIL / "review" / ("report-only-" + uuid4().hex[:10])
     os.environ.update(
-        R3_AGENT_ROOT=str(ROOT.parent / "A2"),
+        R3_AGENT_ROOT=str(ROOT.parent / "agent"),
         R3_DEERFLOW_ROOT=str(ROOT.parent / "DeerFlow"),
         R3_WORKSPACE_CLI="1",
         R3_P4_REPORTS="1",

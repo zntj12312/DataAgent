@@ -54,9 +54,9 @@ v1.1 的 MockAgent 使用固定延迟。在相同资源配置下，每轮同时�
 ~~~powershell
 $env:DATAAGENT_TEST_CLI_IMAGE = $null
 $env:DATAAGENT_P3_DEEPSEEK = '0'
-$env:PYTHONPATH = "$PWD\DeerFlow\backend;$PWD\A1"
-Push-Location A2
-..\A1\.runtime\venv\Scripts\python.exe -B -m unittest p1.tests.test_discovery p3.tests.test_source_planning
+$env:PYTHONPATH = "$PWD\DeerFlow\backend;$PWD\gateway"
+Push-Location agent
+..\gateway\.runtime\venv\Scripts\python.exe -B -m unittest documents.tests.test_discovery analysis.tests.test_source_planning
 Pop-Location
 
 Push-Location FastAPI
@@ -77,7 +77,7 @@ Pop-Location
 | 组成 | 整理前的提交 |
 | --- | --- |
 | FastAPI | `9e0d31c9418a6f030cc93c09854c66a57ccb7271` |
-| A2 | `f6039413cf67d858c1b742de883b906b72b6f900` |
+| agent | `f6039413cf67d858c1b742de883b906b72b6f900` |
 | DeerFlow | `58fc5bd5b8e6ea46538e9481ba06ca2a46e14e2a` |
 
 这里的提交号用于标明来源。公开仓库有独立提交历史，保留业务代码、测试和依赖锁，调整了本机路径与演示入口。没有迁移私有运行数据、旧版发布标签、内部笔记或上游模板的自动发布流程。

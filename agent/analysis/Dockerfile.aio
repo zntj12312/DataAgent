@@ -1,0 +1,7 @@
+ARG P2_IMAGE=dataagent-p2-aio:local
+FROM ${P2_IMAGE}
+COPY analysis/requirements-analysis.txt /opt/dataagent-p3/requirements.txt
+RUN python3 -m pip install --no-cache-dir --only-binary=:all: --require-hashes --no-deps --target /opt/dataagent-p3/vendor -r /opt/dataagent-p3/requirements.txt
+COPY cleaning/console.py /opt/dataagent-p2/cleaning/
+COPY cleaning/runner_entry.py /opt/dataagent-p2/p2/runner_entry.py
+COPY analysis/__init__.py analysis/chart.py /opt/dataagent-p3/analysis/

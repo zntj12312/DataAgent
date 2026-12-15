@@ -1,4 +1,4 @@
-"""Chenghe synthetic review fixtures. Run from A2/p4/tests/evaluate_chenghe.py.
+"""Chenghe synthetic review fixtures. Run from agent/reporting/tests/evaluate_chenghe.py.
 
 Construct candidate, not expected, paragraphs. No gold file or model-written verdict is
 used to build the independent review context. No business database writes.

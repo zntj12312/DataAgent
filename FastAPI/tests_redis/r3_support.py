@@ -21,7 +21,7 @@ from tests_redis.test_rate_http import loopback_port
 API = "/api/v1"
 IMAGE = os.getenv("R3_BACKEND_IMAGE", "dataagent-r3-backend:local")
 AGENT = Path(
-    os.getenv("R3_AGENT_ROOT", str(Path(__file__).resolve().parents[2] / "A2"))
+    os.getenv("R3_AGENT_ROOT", str(Path(__file__).resolve().parents[2] / "agent"))
 )
 UPSTREAM = Path(os.getenv("R3_DEERFLOW_ROOT", str(Path(__file__).resolve().parents[2] / "DeerFlow")))
 GATEWAY_URL = "http://127.0.0.1:18088"
@@ -30,8 +30,8 @@ from pathlib import Path
 from types import SimpleNamespace
 import os, subprocess, sys
 import yaml
-from p1.runtime import build_environment
-from p4.launch import IMAGE as REPORT_IMAGE, paid_analysis
+from documents.runtime import build_environment
+from reporting.launch import IMAGE as REPORT_IMAGE, paid_analysis
 from launch import assert_baseline, gateway_command, listener_available
 repo, state = map(Path, sys.argv[1:3])
 assert_baseline(repo)
@@ -41,19 +41,19 @@ env, prefix = build_environment(state, args, os.environ["R3_GATEWAY_TOKEN"])
 image = os.environ.get("R3_NATIVE_AIO_IMAGE", REPORT_IMAGE)
 real = os.environ.get("NATIVE_TEST_RETAIL_DEEPSEEK") == "1"
 if os.environ.get("R3_P4_REPORTS") == "1":
-    from p4.launch import enable_reporting
+    from reporting.launch import enable_reporting
     enable_reporting(env, image, execute_analysis=True, deepseek=real,
                      workspace_cli=os.environ.get("R3_WORKSPACE_CLI") == "1")
 elif real:
     raise RuntimeError("The opt-in real evaluation requires the native P4 test profile")
 elif os.environ.get("R3_P3_ANALYSIS") == "1":
-    from p3.launch import IMAGE as ANALYSIS_IMAGE, enable_analysis
+    from analysis.launch import IMAGE as ANALYSIS_IMAGE, enable_analysis
     enable_analysis(env, os.environ.get("R3_NATIVE_AIO_IMAGE", ANALYSIS_IMAGE), execute=True)
 elif os.environ.get("R3_P2_CLEANING") == "1":
-    from p2.launch import enable_cleaning
+    from cleaning.launch import enable_cleaning
     enable_cleaning(env)
 elif os.environ.get("R3_P1_DOCUMENTS") == "1":
-    from p1.launch import enable_documents
+    from documents.launch import enable_documents
     enable_documents(env)
 if probe := os.environ.get("R5_SQLITE_PROBE"):
     env["PYTHONPATH"] = os.pathsep.join(filter(None, [probe, env.get("PYTHONPATH")]))
@@ -102,7 +102,7 @@ def gateway(
     (root / "gateway-state.txt").write_text(str(state), encoding="utf-8")
     state.mkdir(exist_ok=prior is not None)
     # The separate pinned interpreter and Agent checkout remain frozen.
-    python = AGENT.parent / "A1/.runtime/venv/Scripts/python.exe"
+    python = AGENT.parent / "gateway/.runtime/venv/Scripts/python.exe"
     if os.name != "nt":
         python = Path(os.environ["R3_GATEWAY_PYTHON"])
     token = prior.token if prior else token_hex(32)

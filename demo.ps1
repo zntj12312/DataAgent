@@ -5,7 +5,7 @@ param([Parameter(Mandatory)][ValidateSet('Init','Config','Build','Gateway','Up',
 
 $ErrorActionPreference = 'Stop'
 $api = Join-Path $PSScriptRoot 'FastAPI'
-$python = Join-Path $PSScriptRoot 'A1/.runtime/venv/Scripts/python.exe'
+$python = Join-Path $PSScriptRoot 'gateway/.runtime/venv/Scripts/python.exe'
 $profilePath = Join-Path $api '.dataagent/showcase.env'
 $redisDir = Join-Path $api '.dataagent/redis-showcase'
 $compose = @('compose','-p','dataagent-showcase','--env-file',$profilePath,
@@ -74,20 +74,22 @@ Push-Location $api
 try {
     switch ($Action) {
         'Init' {
-            if (-not (Test-Path -LiteralPath $python)) { throw 'Run A1/run-a1.ps1 -Mode Setup first.' }
+            if (-not (Test-Path -LiteralPath $python)) { throw 'Run gateway/run-gateway.ps1 -Mode Setup first.' }
             Initialize-DemoProfile
             Write-Host 'Local profiles ready. No service started.'
         }
         'Config' { Invoke-DemoCommand docker ($compose + @('config','--quiet')) }
         'Build' {
-            foreach ($stage in 1..4) {
+            $layers = @('documents','cleaning','analysis','reporting')
+            foreach ($stage in 1..$layers.Count) {
+                $layer = $layers[$stage - 1]
                 $tag = "dataagent-showcase-p${stage}:local"
-                $buildArgs = @('--context','desktop-linux','build','-t',$tag,'-f',"../A2/p$stage/Dockerfile.aio")
+                $buildArgs = @('--context','desktop-linux','build','-t',$tag,'-f',"../agent/$layer/Dockerfile.aio")
                 if ($stage -gt 1) {
                     $prior = $stage - 1
                     $buildArgs += @('--build-arg', "P${prior}_IMAGE=dataagent-showcase-p${prior}:local")
                 }
-                Invoke-DemoCommand docker ($buildArgs + @('../A2'))
+                Invoke-DemoCommand docker ($buildArgs + @('../agent'))
             }
             Invoke-DemoCommand docker (@('--context','desktop-linux') + $compose + @('build','backend'))
             Invoke-DemoCommand bun @('install','--frozen-lockfile')
@@ -96,8 +98,8 @@ try {
             $tokenLine = @(Get-Content -LiteralPath $profilePath | Where-Object { $_ -match '^DEERFLOW_INTERNAL_TOKEN=[a-f0-9]{64}$' })
             if ($tokenLine.Count -ne 1) { throw 'Missing or invalid local Gateway token.' }
             $env:DATAAGENT_P4_TOKEN = $tokenLine[0].Split('=')[1]
-            Set-Location -LiteralPath (Join-Path $PSScriptRoot 'A2')
-            Invoke-DemoCommand $python @('-B','-m','p4.launch','--repo','../DeerFlow','--state','p4-showcase',
+            Set-Location -LiteralPath (Join-Path $PSScriptRoot 'agent')
+            Invoke-DemoCommand $python @('-B','-m','reporting.launch','--repo','../DeerFlow','--state','p4-showcase',
                 '--port','18088','--model','offline','--enable-executor','--workspace-cli','--image','dataagent-showcase-p4:local')
         }
         'Up' {

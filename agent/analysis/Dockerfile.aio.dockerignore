@@ -1,0 +1,10 @@
+*
+!cleaning/
+cleaning/*
+!cleaning/runner_entry.py
+!cleaning/console.py
+!analysis/
+analysis/*
+!analysis/__init__.py
+!analysis/requirements-analysis.txt
+!analysis/chart.py

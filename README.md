@@ -64,21 +64,42 @@ flowchart LR
 
 一个 **Workflow** 表示用户的完整需求，包含多个阶段性的 **WorkflowJob**。Worker 领取工作单后才执行，涉及自主分析时通过 Gateway 发起 LangGraph **Run**。发布器和执行进程可以独立重启。运行状态不确定时先核对已有 Run，避免盲目重复提交。浏览器断线后可按事件 ID 续传，缺口由 MySQL 快照补充。
 
+## 目录导航
+
+~~~text
+DataAgent/
+├── FastAPI/                业务 API、React 工作台、数据库迁移与异步任务
+├── gateway/                Gateway 启动与 Python 运行环境
+├── agent/
+│   ├── documents/          多格式解析、语义提取与来源定位
+│   ├── cleaning/           清洗、预览与质量检查
+│   ├── analysis/           分析规划、方案审查与代码执行
+│   ├── reporting/          模板理解、报告撰写和回读
+│   ├── sandbox_runtime/    沙箱管理与表格读取
+│   ├── analysis_core/      执行预算与历史分析组件
+│   ├── model_client/       模型接入、用量与请求恢复
+│   ├── integration/        服务间集成与联调
+│   └── operations/         进度、运行管理与评估
+├── DeerFlow/               固定上游子模块
+├── examples/               合成样例
+└── docs/                   运行说明和评测记录
+~~~
+
 ## 从哪里读代码
 
 | 想了解的问题 | 源码入口 |
 | --- | --- |
 | 怎样从上传资料进入分析和报告？ | [工作流 API](FastAPI/backend/app/api/routes/workflows.py) · [交付衔接](FastAPI/backend/app/services/delivery_flow.py) |
 | 怎样避免多次消费同一工作单？ | [Outbox](FastAPI/backend/app/services/outbox.py) · [工作单领取](FastAPI/backend/app/services/workflow_queue.py) · [执行租约](FastAPI/backend/app/services/execution_lease.py) |
-| 模型能看到哪些数据？ | [多源快照](FastAPI/backend/app/services/source_snapshot.py) · [角色上下文](A2/business_context.py) · [版本与任务状态](A2/p3/context_board.py) |
-| 怎样从方案走到代码执行？ | [方案](A2/p3/markdown_plan.py) · [审查](A2/p3/direct_review.py) · [工具](A2/p3/agent_tools.py) · [执行器](A2/p3/runner.py) |
-| 报告如何生成和修订？ | [文档工作区](A2/p4/authored.py) · [交付流程](FastAPI/backend/app/services/report_author.py) |
+| 模型能看到哪些数据？ | [多源快照](FastAPI/backend/app/services/source_snapshot.py) · [角色上下文](agent/business_context.py) · [版本与任务状态](agent/analysis/context_board.py) |
+| 怎样从方案走到代码执行？ | [方案](agent/analysis/markdown_plan.py) · [审查](agent/analysis/direct_review.py) · [工具](agent/analysis/agent_tools.py) · [执行器](agent/analysis/runner.py) |
+| 报告如何生成和修订？ | [文档工作区](agent/reporting/authored.py) · [交付流程](FastAPI/backend/app/services/report_author.py) |
 | 进度如何从 Worker 到达浏览器？ | [业务事件](FastAPI/backend/app/services/workflow_progress.py) · [SSE](FastAPI/backend/app/services/progress_sse.py) · [前端重连](FastAPI/frontend/src/components/DataAgent/progress.ts) |
 
 ## 获取项目
 
 ~~~powershell
-git clone --recurse-submodules https://github.com/yxc2531893-crypto/DataAgent.git
+git clone --recurse-submodules https://github.com/zntj12312/DataAgent.git
 Set-Location DataAgent
 ~~~
 
@@ -89,7 +110,7 @@ Set-Location DataAgent
 这是 v1.2 开发分支的公开源码快照。业务服务使用 Python 3.14，Gateway 使用 Python 3.12。部署上限按两个执行槽、一个 Gateway 和 SQLite 设计。当前工作流入口为 `POST /api/v1/workflows`。旧版固定分析任务入口已退役。
 
 - [FastAPI](FastAPI/) 基于 [Full Stack FastAPI Template](https://github.com/fastapi/full-stack-fastapi-template) 开发，保留[上游 MIT 许可](FastAPI/LICENSE)。
-- [A1](A1/) 提供独立的 Gateway 启动环境。[A2](A2/) 包含 DataAgent 的文档解析、清洗、规划、分析执行和报告扩展。
+- [Gateway 启动环境](gateway/) 提供独立的 Gateway 启动环境。[Agent 扩展](agent/) 包含 DataAgent 的文档解析、清洗、规划、分析执行和报告扩展。
 - [DeerFlow v2.2.0](https://github.com/bytedance/deer-flow/tree/58fc5bd5b8e6ea46538e9481ba06ca2a46e14e2a) 以固定提交的 Git 子模块引入，保留其原仓库和许可证。
 
 [运行与排障](docs/RUNNING.md) · [验证方法与已知限制](docs/EVALUATION.md)

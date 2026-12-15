@@ -348,8 +348,8 @@ def context_metrics(samples):
 
 
 def cleaning_metrics(samples):
-    from p2.cleaning import execute
-    from p2.verification import verify
+    from cleaning.cleaning import execute
+    from cleaning.verification import verify
 
     fields = [
         {"field_id": "store", "data_type": "text"},
@@ -483,7 +483,7 @@ def analysis_metrics(samples, rows):
 def report_metrics(samples, values):
     from docx import Document
     from openpyxl import load_workbook
-    from p4.office import render_report, verify_report
+    from reporting.office import render_report, verify_report
 
     rows = [
         {

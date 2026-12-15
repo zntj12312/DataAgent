@@ -1,0 +1,9 @@
+*
+!cleaning/
+cleaning/*
+!cleaning/__init__.py
+!cleaning/cleaning.py
+!cleaning/verification.py
+!cleaning/quality.py
+!cleaning/runner_entry.py
+!cleaning/requirements-cleaning.txt

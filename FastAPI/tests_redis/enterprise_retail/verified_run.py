@@ -30,7 +30,7 @@ def main(
     os.environ.update(
         R3_P4_REPORTS="1",
         MYSQL_IMAGE="mysql:8.4@sha256:8c233bad33d520a7aae1c1e619c3a9775f4a1ba2d463d692fada04ec7f40be00",
-        R3_AGENT_ROOT=str(root.parent / "A2"),
+        R3_AGENT_ROOT=str(root.parent / "agent"),
         R3_DEERFLOW_ROOT=str(root.parent / "DeerFlow"),
         DATAAGENT_ENV_FILE=".p5-synthetic",
         PROJECT_NAME="Enterprise verified analysis",

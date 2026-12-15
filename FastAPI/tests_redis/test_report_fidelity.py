@@ -309,7 +309,7 @@ def test_wrong_cell_same_total():
 
 
 def synthetic_probe():
-    """Local A2 integration adapter. No I/O other than the synthetic stdin/stdout fixture."""
+    """Local agent integration adapter. No I/O other than the synthetic stdin/stdout fixture."""
     import json
     import sys
     from hashlib import sha256

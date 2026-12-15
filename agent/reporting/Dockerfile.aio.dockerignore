@@ -1,0 +1,10 @@
+*
+!cleaning/
+cleaning/*
+!cleaning/runner_entry.py
+!cleaning/console.py
+!reporting/
+reporting/*
+!reporting/__init__.py
+!reporting/runner.py
+!reporting/office*.py

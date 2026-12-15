@@ -1,4 +1,0 @@
-ARG P3_IMAGE=dataagent-p3-aio:local
-FROM ${P3_IMAGE}
-COPY p2/runner_entry.py p2/console.py /opt/dataagent-p2/p2/
-COPY p4/__init__.py p4/runner.py p4/office*.py /opt/dataagent-p4/p4/

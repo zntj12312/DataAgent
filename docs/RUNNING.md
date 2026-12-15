@@ -10,10 +10,10 @@
 git submodule update --init --recursive
 git -C DeerFlow rev-parse HEAD
 docker --context desktop-linux version
-.\A1\run-a1.ps1 -Mode Setup -Repo .\DeerFlow
+.\gateway\run-gateway.ps1 -Mode Setup -Repo .\DeerFlow
 ~~~
 
-应显示 DeerFlow 提交 `58fc5bd5b8e6ea46538e9481ba06ca2a46e14e2a`。Setup 校验上游锁文件并在 `A1/.runtime/venv` 安装 Python 3.12.14 环境。FastAPI 使用 Dockerfile 中的 Python 3.14.7 与 [uv.lock](../FastAPI/uv.lock)。
+应显示 DeerFlow 提交 `58fc5bd5b8e6ea46538e9481ba06ca2a46e14e2a`。Setup 校验上游锁文件并在 `gateway/.runtime/venv` 安装 Python 3.12.14 环境。FastAPI 使用 Dockerfile 中的 Python 3.14.7 与 [uv.lock](../FastAPI/uv.lock)。
 
 ## 2. 初始化离线演示
 
@@ -63,7 +63,7 @@ docker --context desktop-linux version
 2. 单独上传并确认模板，再将 [transactions.csv](../examples/transactions.csv) 作为数据源上传。选择「按模板生成报告」。
 3. 使用用例 F 的原始需求“请按模板生成 total 报告”。检查报告是否可预览、下载、修订和采纳。两行净额之和为 203.63。
 
-离线模型对特定用例提供预设响应，适合检查队列、沙箱和交付流程。任意行业、任意提问的语义判断需要真实模型。另有 [72 行合成零售数据](../A2/a5/fixtures/retail.csv)，用于自行探索。
+离线模型对特定用例提供预设响应，适合检查队列、沙箱和交付流程。任意行业、任意提问的语义判断需要真实模型。另有 [72 行合成零售数据](../agent/operations/fixtures/retail.csv)，用于自行探索。
 
 ## 停止与恢复
 
@@ -73,11 +73,11 @@ docker --context desktop-linux version
 .\demo.ps1 Down
 ~~~
 
-普通停止保留命名卷和本地配置。再次启动只需执行第 3 步。不要删除 `FastAPI/.dataagent/`、`A2/.runtime/` 或数据卷来排查普通连接问题。它们分别包含服务凭据、运行记录或用户文件。
+普通停止保留命名卷和本地配置。再次启动只需执行第 3 步。不要删除 `FastAPI/.dataagent/`、`agent/.runtime/` 或数据卷来排查普通连接问题。它们分别包含服务凭据、运行记录或用户文件。
 
 ## 真实模型边界
 
-[演示脚本](../demo.ps1) 固定使用离线模式。真实 DeepSeek 调用由 [Gateway 启动器](../A2/p4/launch.py) 显式控制，需配套的私有服务凭据、模型配置、初始化过的费用账本以及付费开关。仓库不包含原作者的密钥、账本、数据库或真实业务资料。全新克隆不能仅靠填入 API Key 就运行历史付费验收。
+[演示脚本](../demo.ps1) 固定使用离线模式。真实 DeepSeek 调用由 [Gateway 启动器](../agent/reporting/launch.py) 显式控制，需配套的私有服务凭据、模型配置、初始化过的费用账本以及付费开关。仓库不包含原作者的密钥、账本、数据库或真实业务资料。全新克隆不能仅靠填入 API Key 就运行历史付费验收。
 
 分析阶段默认不按累计 Token 截断。调用次数、执行时间、防空转与沙箱资源限制仍然生效。仅在取得资料使用许可并明确费用约束后启用外部模型。
 

@@ -1,9 +1,0 @@
-*
-!p2/
-p2/*
-!p2/__init__.py
-!p2/cleaning.py
-!p2/verification.py
-!p2/quality.py
-!p2/runner_entry.py
-!p2/requirements-cleaning.txt

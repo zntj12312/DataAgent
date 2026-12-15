@@ -1,5 +1,5 @@
 """Synthetic P3 evidence; real P4 routes, journal, native offline model, Office containers.
-Standalone child of p4.tests.evaluate_review. Reuses P4's SQLite fixtures and test auth.
+Standalone child of reporting.tests.evaluate_review. Reuses P4's SQLite fixtures and test auth.
 """
 
 import base64

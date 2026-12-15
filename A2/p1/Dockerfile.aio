@@ -1,5 +1,0 @@
-FROM ghcr.io/agent-infra/sandbox:1.11.0@sha256:6328d7fd2f0ff0b4c147c3d05b3df1ce331f4a482eb6e550ecd64ed1fcf906e7
-COPY p1/requirements-aio.txt /opt/dataagent-p1/requirements.txt
-RUN python3 -m pip install --no-cache-dir --only-binary=:all: --require-hashes --target /opt/dataagent-p1/vendor -r /opt/dataagent-p1/requirements.txt
-COPY p1/parser.py p1/blocks.py p1/runner.py /opt/dataagent-p1/p1/
-COPY dataagent_a2/engine.py /opt/dataagent-p1/dataagent_a2/engine.py

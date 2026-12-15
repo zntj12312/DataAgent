@@ -1,0 +1,5 @@
+ARG P3_IMAGE=dataagent-p3-aio:local
+FROM ${P3_IMAGE}
+COPY cleaning/console.py /opt/dataagent-p2/cleaning/
+COPY cleaning/runner_entry.py /opt/dataagent-p2/p2/runner_entry.py
+COPY reporting/__init__.py reporting/runner.py reporting/office*.py /opt/dataagent-p4/reporting/

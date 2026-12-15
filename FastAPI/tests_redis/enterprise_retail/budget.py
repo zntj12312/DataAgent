@@ -16,8 +16,8 @@ def caps(file):
 
 
 def check(agent):
-    transport = caps(agent / "a31/transport.py")
-    settings = caps(agent / "a31/configuration.py")
+    transport = caps(agent / "model_client/transport.py")
+    settings = caps(agent / "model_client/configuration.py")
     assert settings["MODEL_OUTPUT_LIMIT"] == 393216
     assert transport["A5_EVALUATION_SCOPE"] == "a5-evaluation"
     ledger = (agent / ".runtime/a31-deepseek/budget.sqlite3").resolve()

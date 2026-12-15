@@ -278,7 +278,7 @@ def assert_observed(claims, case, stores, months):
 
 def test_real_deepseek_autonomous_retail(tmp_path, monkeypatch):
     monkeypatch.setenv("R3_P4_REPORTS", "1")
-    raw = (AGENT / "a5/fixtures/retail.csv").read_bytes()
+    raw = (AGENT / "operations/fixtures/retail.csv").read_bytes()
     assert sha256(raw).hexdigest() == SAMPLE_SHA256
     stores, months = defaultdict(Decimal), defaultdict(Decimal)
     for row in csv.DictReader(StringIO(raw.decode("utf-8-sig"))):

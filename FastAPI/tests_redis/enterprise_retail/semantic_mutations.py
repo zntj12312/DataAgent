@@ -8,7 +8,7 @@ from pathlib import Path
 from uuid import uuid4
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path[:0] = [str(ROOT / "backend"), str(ROOT.parent / "A2")]
+sys.path[:0] = [str(ROOT / "backend"), str(ROOT.parent / "agent")]
 
 from types import SimpleNamespace as Row
 
@@ -20,7 +20,7 @@ PARSE = """
 import sys,json,hashlib,uuid
 from pathlib import Path
 sys.path[:0]=["/opt/dataagent-p1", "/opt/dataagent-p1/vendor"]
-from p1.blocks import parse_blocks
+from documents.blocks import parse_blocks
 for f in sorted(Path("/inputs").iterdir()):
     doc=parse_blocks(f,str(uuid.uuid4()),f.suffix[1:],hashlib.sha256(f.read_bytes()).hexdigest())
     print(json.dumps(doc,ensure_ascii=False,separators=(',',':')))
