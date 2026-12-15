@@ -41,6 +41,12 @@ class WorkflowProfileTest(TestCase):
                     extensions = json.loads(Path(env["DEER_FLOW_EXTENSIONS_CONFIG_PATH"]).read_text(encoding="utf-8"))
 
                     self.assertEqual({item.name for item in (home / "agents").iterdir()}, assistants)
+                    if "dataagent-p3" in assistants:
+                        from analysis.agent_boundary import SOUL
+
+                        deployed = home / "agents" / "dataagent-p3" / "SOUL.md"
+                        self.assertTrue(SOUL.strip())
+                        self.assertEqual(SOUL, deployed.read_text(encoding="utf-8"))
                     self.assertEqual(set(skills.iterdir()), set())
                     self.assertEqual(extensions["skills"], {})
                     self.assertIn("operations.telemetry:ProgressMiddleware", extensions["middlewares"])

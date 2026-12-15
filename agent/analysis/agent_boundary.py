@@ -6,7 +6,6 @@ import os
 import sqlite3
 from functools import wraps
 from hashlib import sha256
-from pathlib import Path
 from uuid import UUID
 
 from langchain.agents.middleware import AgentMiddleware
@@ -18,12 +17,12 @@ from model_client.transport import RequestTooLarge
 from deerflow.runtime.user_context import resolve_runtime_user_id
 
 from cleaning import workspace
-from .agent_contracts import available_tools, ASSISTANT, CONTEXT, EXECUTE, MODEL, PROPOSE, STAGE, SUBMIT, TOOLS, canonical
+from .agent_contracts import ANALYST_PROFILE, available_tools, ASSISTANT, CONTEXT, EXECUTE, MODEL, PROPOSE, STAGE, SUBMIT, TOOLS, canonical
 from .agent_journal import for_thread
 from .agent_tools import identity
 
 ERRORS = (OSError, ValueError, KeyError, TypeError, sqlite3.Error)
-SOUL = (Path(__file__).with_name("agents") / ASSISTANT / "SOUL.md").read_text(encoding="utf-8")
+SOUL = (ANALYST_PROFILE / "SOUL.md").read_text(encoding="utf-8")
 
 
 def _target(runtime):

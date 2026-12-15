@@ -3,6 +3,7 @@
 
 from datetime import date
 from decimal import Decimal
+from pathlib import Path
 import re
 from hashlib import sha256
 import json
@@ -12,6 +13,8 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, StrictInt, StrictStr, model_validator
 
 ASSISTANT = "dataagent-p3"
+# The persisted Gateway identity is independent of the source directory name.
+ANALYST_PROFILE = Path(__file__).with_name("agents") / "analyst"
 MODEL = "p3-analysis-offline"
 DEEPSEEK_PROFILE = "p3-analysis-deepseek"
 GROUP = "p3-analysis"

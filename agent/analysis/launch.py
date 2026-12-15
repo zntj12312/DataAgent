@@ -17,7 +17,7 @@ from documents.runtime import build_environment
 from launch import ROOT, assert_baseline, gateway_command, listener_available
 from cleaning.launch import enable_cleaning
 
-from .agent_contracts import ASSISTANT, DEEPSEEK_PROFILE, GROUP, MAX_MODEL_CALLS, MODEL, available_tools
+from .agent_contracts import ANALYST_PROFILE, ASSISTANT, DEEPSEEK_PROFILE, GROUP, MAX_MODEL_CALLS, MODEL, available_tools
 
 IMAGE = "dataagent-direct-stack-p3:local"
 
@@ -54,9 +54,8 @@ def enable_analysis(env: dict, image: str = IMAGE, *, execute: bool = False, dee
     for role in config["authorization"]["provider"]["config"]["roles"].values():
         role.setdefault("tools", {}).setdefault("allow", []).extend(tools)
         role.setdefault("models", {}).setdefault("allow", []).append(name)
-    agent = Path(__file__).with_name("agents") / "analyst"
     target = Path(env["DEER_FLOW_HOME"]) / "agents" / ASSISTANT
-    shutil.copytree(agent, target, dirs_exist_ok=True)
+    shutil.copytree(ANALYST_PROFILE, target, dirs_exist_ok=True)
     profile = target / "config.yaml"
     profile.write_text(yaml.safe_dump(yaml.safe_load(profile.read_text(encoding="utf-8")) | {"model": name}), encoding="utf-8")
     env["DATAAGENT_P3_DEEPSEEK"] = "1" if deepseek else "0"
