@@ -26,6 +26,8 @@ STAGE = "stage_analysis_code"
 EXECUTE = "execute_analysis"
 SUBMIT = "submit_analysis_claim"
 TOOLS = (CONTEXT, PROPOSE, STAGE, EXECUTE, SUBMIT)
+# Bound only in the isolated review conversation, never registered as analyst tools.
+REVIEW_DECISIONS = ("approve_plan", "request_revision", "ask_user")
 
 
 def available_tools(cli=None):

@@ -237,7 +237,8 @@ def test_delivery_uses_durable_stages(tmp_path, monkeypatch):
                 )
 
 
-def test_inferred_labels_carry_forward_as_mandatory_questions(monkeypatch):
+@pytest.mark.parametrize("edits", [0, 1, 2])
+def test_inferred_labels_carry_forward_as_mandatory_questions(monkeypatch, edits):
     from datetime import UTC, datetime
     from uuid import uuid4
 
@@ -281,15 +282,37 @@ def test_inferred_labels_carry_forward_as_mandatory_questions(monkeypatch):
     )
     session = Mock()
     monkeypatch.setattr(route, "owned", lambda *_a, **_kw: template)
-    monkeypatch.setattr(route, "version_by_number", lambda *_a: original)
+    versions = {1: original}
+    monkeypatch.setattr(route, "version_by_number", lambda _s, _t, n: versions[n])
     monkeypatch.setattr(
         route, "database_now", lambda _s: datetime(2026, 1, 1, tzinfo=UTC)
     )
-    args = (template.id, 1, Response(), session, owner, route.version_etag(original))
+    draft = original
+    for number in range(2, edits + 2):
+        revised = initial.model_copy(deep=True)
+        revised.report_sections[0].chart_required = True
+        revised.writing_style = f"简报 {number}"
+        route.edit_template(
+            template.id, revised, Response(), session, owner, route.version_etag(draft)
+        )
+        draft = versions[number] = session.add.call_args.args[0]
+        assert draft.version == number
+    args = (
+        template.id, draft.version, Response(), session, owner, route.version_etag(draft)
+    )
+    with pytest.raises(HTTPException) as mismatch:
+        route.confirm_template(*args[:-1], '"obsolete"', verify_from_sources=True)
+    assert mismatch.value.status_code == 412
     with pytest.raises(HTTPException, match="report_rules_unresolved"):
         route.confirm_template(*args)
     received = route.confirm_template(*args, verify_from_sources=True)
-    assert received["template_version"] == 2 and original.status == "draft"
+    assert received["template_version"] == template.active_version == edits + 2
+    assert received["confirmation_status"] == "confirmed"
+    assert received["spec"]["report_sections"][0]["chart_required"] is bool(edits)
+    assert received["spec"]["writing_style"] == draft.spec["writing_style"]
+    for previous in versions.values():
+        assert previous.status == "draft" and "source_review" not in previous.spec
+        assert digest(previous.spec) == previous.spec_sha256
     assert spec["unresolved_rules"] == ["返工计入分母吗"]
     row = session.add.call_args.args[0]
     assert row.spec["source_review"]["rules"] == spec["unresolved_rules"]

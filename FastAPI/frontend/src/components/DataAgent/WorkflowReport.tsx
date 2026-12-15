@@ -197,7 +197,7 @@ function TemplateEditor({ api, template, etag, onVersion, refresh }: {
           <textarea className={selectClass} rows={2} data-testid="workflow-template-unresolved-rules" value={unresolved}
             onChange={(event) => setUnresolved(event.currentTarget.value)} />
         </label>
-        {unresolved.trim() && <p className={helpClass}>核对规则和指标定义后再确认，待解决规则应全部处理。</p>}
+        {unresolved.trim() && <p className={helpClass}>直接确认模板前需处理全部待解决规则。选择按资料核实时，请保留这些规则。</p>}
       </fieldset>
       <JsonDetails title="学习诊断" value={template.diagnostics} />
       <WorkflowError error={validation ?? save.error ?? confirm.error ?? (!etag && "未收到模板版本标识，请刷新版本后重试。")} retry={refresh} />
@@ -205,10 +205,13 @@ function TemplateEditor({ api, template, etag, onVersion, refresh }: {
         已确认版式。以下口径仍须结合本次资料逐项核实，证据不足会暂停交付。{template.spec.source_review.questions.join("；")}
       </p>}
       {active && !template.spec.source_review && <div className="flex flex-wrap gap-2">
-        {template.template_version===1 && template.confirmation_status==="draft" && draft.metrics.length>0 && Object.keys(draft.metric_definitions).length===0 && <div className="w-full space-y-2">
+        {template.confirmation_status === "draft" && draft.metrics.length > 0 && Object.keys(draft.metric_definitions).length === 0 && <div className="w-full space-y-2">
           <p className={helpClass}>不确定字段或公式时，可只确认版式，把以上指标与口径交给分析阶段核实。需要真实模型独立审查，证据不足不交付。</p>
-          <Button type="button" data-testid="template-source-review" disabled={changed||waiting||!etag}
-            onClick={()=>{if(etag)save.mutate({path:`/report-templates/${template.template_id}/versions/1/confirm?verify_from_sources=true`,etag,idempotent:false})}}>
+          {changed && <p className={helpClass}>请先保存模板新版本，再确认版式。</p>}
+          <Button type="button" data-testid="template-source-review" disabled={changed || waiting || !etag}
+            onClick={() => {
+              if (etag) save.mutate({ path: `/report-templates/${template.template_id}/versions/${template.template_version}/confirm?verify_from_sources=true`, etag, idempotent: false })
+            }}>
             确认版式，按资料核实指标
           </Button>
         </div>}

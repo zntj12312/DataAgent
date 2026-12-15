@@ -341,10 +341,10 @@ def confirm_template(
                 {field: row.spec[field] for field in TemplateEdit.model_fields}
             )
             if verify_from_sources:
-                if row.version != 1 or row.spec_sha256 != digest(row.spec):
+                if row.spec_sha256 != digest(row.spec):
                     raise ReportFailure("report_rules_unresolved")
-                # Keep v1, including every inferred label and open question. The new
-                # version confirms layout only and makes those questions mandatory.
+                # Preserve the saved draft. Confirm its layout in a new version
+                # and carry unresolved questions into the source review.
                 agenda = source_review(row.spec)
                 data = edit.model_dump(mode="json")
                 for section in data["report_sections"]:
@@ -361,7 +361,7 @@ def confirm_template(
                 row = ReportTemplateVersion(
                     user_id=user.id,
                     template_id=template.id,
-                    version=2,
+                    version=row.version + 1,
                     status="draft",
                     spec=row.spec | {"source_review": agenda},
                     historical_facts=row.historical_facts,

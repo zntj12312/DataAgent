@@ -69,6 +69,7 @@ def brief(snapshot, state, progress):
     plan = state["plans"][-1]
     definition = plan["definition"]
     from . import executed, script_feedback
+    from .context_board import review_text
     direct = executed.active(definition)
     pending = progress["pending"]
     # A successful out-of-order attempt waiting for submission comes first.
@@ -87,7 +88,7 @@ def brief(snapshot, state, progress):
         "plan_version_id": plan["plan_version_id"],
         "source_data_version_id": snapshot["source_data_version_id"],
         "review_status": "pass",
-        "review_notes": plan["review"].get("notes", ""),
+        "review_notes": review_text(plan["review"]),
         "markdown": definition["intent"],
         **({"output_ids": [m["id"] for m in definition["metric_definitions"]]} if direct else {
             "batch_index": index,

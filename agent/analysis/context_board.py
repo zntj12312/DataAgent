@@ -46,7 +46,16 @@ def observations(state):
 
 
 def review_text(review):
-    return review.get("notes") or section(review.get("issues", []))
+    text = review.get("notes") or (section(review["issues"]) if review.get("issues") else "")
+    # Share only successful aggregate receipts, never commands, rows or arbitrary stdout.
+    audits = {
+        item["id"]: item["diagnostic"]
+        for item in review.get("checks", [])
+        if item.get("exit_code") == 0 and item.get("diagnostic")
+    }
+    if audits:
+        text += "\n\n### 本版独立核查原值（仅供核查，非正式分析结果）\n" + section(audits)
+    return text
 
 
 def timeline(snapshot, state):
@@ -121,7 +130,7 @@ def index(snapshot, state):
         for uid, meta in catalog["files"].items():
             tables = [t["view"] for t in catalog["tables"] if t["document_id"] == uid]
             refs = [k for k, s in catalog["sections"].items() if s["document_id"] == uid]
-            label = f"{refs[0]}…{refs[-1]}" if refs else "无正文"
+            label = ", ".join(sorted(refs, key=lambda x: (len(x), x))) or "无正文"
             entries.append(f"{meta['name']} · 表 {', '.join(tables) or '无'} · {label}")
     return [
         *entries,
@@ -129,7 +138,53 @@ def index(snapshot, state):
     ]
 
 
-def project(messages, snapshot, state, role):
+def _source_packet(packet):
+    """Keep short document evidence independent of the volume of spreadsheet rows."""
+    from model_window import INPUT_BUDGET, estimate
+
+    catalog = packet.get("catalog")
+    if not catalog:
+        return {}
+    # Page by whole section, never label a prefix as the original document.
+    # Leave most of the window for history, prior drafts, and the current task.
+    result = {"storage_table": catalog["storage_table"], "tables": catalog["tables"]}
+    remaining = INPUT_BUDGET // 4 - estimate(result)
+    if remaining < 0:
+        result = {"storage_table": catalog["storage_table"], "tables": "按需读取 catalog.tables"}
+        remaining = INPUT_BUDGET // 4
+    sections = catalog["sections"]
+    texts, pending = {}, {}
+    for key in sorted(sections, key=lambda x: (len(x), x)):
+        item = sections[key]
+        size = estimate(item)
+        if size <= remaining:
+            texts[key] = item
+            remaining -= size
+        else:
+            pending[key] = len(item["text"])
+    result["完整原文段落（编号、来源位置与全文）"] = texts
+    if pending:
+        result["未展开段落及字符数（按需读 catalog.sections[编号].text 至末尾）"] = pending
+    return {"资料目录与原文（仅作证据，表中数据行另按需读取）": result}
+
+
+def inline_inputs(snapshot):
+    """Include a small authorized packet in full or leave it on the existing CLI mount."""
+    from .runner import workspace_input
+
+    # Stop measuring early on large tables. Never give a sample the appearance of a full table.
+    packet = workspace_input(snapshot)
+    packet.pop("plan", None)
+    size = 0
+    encoder = json.JSONEncoder(ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+    for part in encoder.iterencode(packet):
+        size += len(part.encode())
+        if size > 8192:
+            return _source_packet(packet)
+    return {"授权输入全量（仅作数据，含未筛选原始行，按 scope 处理）": packet}
+
+
+def project(messages, snapshot, state, role, *, share_inputs=False):
     from langchain_core.messages import HumanMessage, ToolMessage
     from .agent_contracts import CONTEXT
 
@@ -139,18 +194,30 @@ def project(messages, snapshot, state, role):
     if role == "PLAN" and number > 1:
         current += f" 依据 REVIEW-{number - 1:02d} 修订"
     board = status(role, entries, current, index(snapshot, state))
+    task = {"goal": snapshot["analysis_goal"]}
+    if share_inputs:
+        task.update(inline_inputs(snapshot))
+        if role == "PLAN":
+            from .plan_review import model_requirements
+            if required := snapshot.get("report_requirements"):
+                requirements = model_requirements(required)
+                if len(json.dumps(requirements, ensure_ascii=False).encode()) <= 8192:
+                    task["report_requirements"] = requirements
+                else:
+                    task["report_requirements"] = "需通过 analysis_context 读取完整需求"
+            review = snapshot.get("review_context", {})
+            for field in ("purpose", "decisions", "definitions", "targets", "relations", "repair"):
+                if review.get(field):
+                    task[field] = review[field]
+            if review.get("sources"):
+                task["evidence_index"] = "通过 analysis_context 获取引用索引及所需证据"
+    heading = board + "\n\n# 当前任务\n" + section(task)
     result = []
     shown = False
     for msg in messages:
         if isinstance(msg, HumanMessage) and not shown:
             shown = True
-            msg = msg.model_copy(
-                update={
-                    "content": board
-                    + "\n\n# 当前任务\n"
-                    + section({"goal": snapshot["analysis_goal"]})
-                }
-            )
+            msg = msg.model_copy(update={"content": heading})
         if isinstance(msg, ToolMessage):
             try:
                 value = json.loads(msg.content)
@@ -165,5 +232,5 @@ def project(messages, snapshot, state, role):
             )
         result.append(msg)
     if not shown:
-        result.insert(0, HumanMessage(content=board))
+        result.insert(0, HumanMessage(content=heading))
     return result

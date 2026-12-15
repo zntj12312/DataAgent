@@ -63,7 +63,7 @@ def _blockers(text, displays, index):
 
 
 def source_review(spec: dict) -> dict:
-    """Only for the untouched reader draft. A business label is not an executable ID."""
+    """Carry the saved draft's inferred labels and pending rules into source review."""
     from app.services.report_content import ReportFailure
 
     if (

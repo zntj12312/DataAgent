@@ -66,10 +66,16 @@ class Session:
         comparing = data.get("stage") == "compare"
         if comparison_outputs is not None and not comparing:
             raise ValueError("review_scope")
-        inputs = {"context.json": workspace.encode(data), **(files or {})}
+        inputs = dict(files or {})
+        # The small first audit receives its full business material in the model
+        # request and as individual files. Avoid two more copies masquerading
+        # as additional sources. Older paths and revision mounts stay intact.
+        paired = native and complete is None and target is None and office_tools.paired_audit(data)
+        if not paired:
+            inputs["context.json"] = workspace.encode(data)
+            inputs["context.md"] = describe(data, system, True).encode()
         if plan := (data.get("analysis") or {}).get("intent"):
             inputs["analysis_plan.md"] = plan.encode()
-        inputs["context.md"] = describe(data,system,True).encode()
         # This read-only file is supplied by assess(), never taken from the
         # CLI work directory. Keep the large copy out of context.md/context.json.
         evidence = None
@@ -86,7 +92,11 @@ class Session:
         self.native = native and complete is None
         invalid = 0
         prompt = system + "\n" + workspace.INSTRUCTIONS
-        if self.native:
+        if paired:
+            # Only the read turn needs the generic shell tutorial. Keep the
+            # role's review and evidence policy intact for the decision.
+            prompt = system
+        elif self.native:
             prompt += office_tools.INSTRUCTIONS
         else:
             prompt += "" if target else COMMAND
@@ -236,6 +246,19 @@ class Session:
                     "workspace_sha256": observation.get("workspace_sha256"),
                 }
             )
+            if review and data.get("stage") == "report":
+                # Diagnostic hints, never evidence of a read. No raw command,
+                # user-supplied paths, document contents or CLI output in receipts.
+                from .model_context import MATERIALS
+                self.turns[-1].update(
+                    stdout_bytes=len(observation.get("stdout", "").encode("utf8")),
+                    truncated=bool(observation.get("truncated") or observation.get("output_pages")),
+                    named_inputs=[
+                        name for name in (*MATERIALS, "candidate.docx", "candidate.xlsx",
+                                          "template.docx", "template.xlsx", "context.json", "context.md")
+                        if name in command
+                    ],
+                )
             if (
                 comparison_outputs is not None
                 and observation.get("exit_code") == 0

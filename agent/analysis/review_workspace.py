@@ -66,6 +66,7 @@ def summary(observation):
     raw = observation.get("stdout")
     if (
         observation["exit_code"] != 0
+        or observation.get("truncated")
         or not isinstance(raw, str)
         or len(raw.encode()) > 1024
     ):
@@ -74,7 +75,7 @@ def summary(observation):
         obj = json.loads(raw)
         if not isinstance(obj, dict) or not all(
             re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{0,47}", k)
-            and isinstance(v, (int, float))
+            and type(v) in (int, float)
             and math.isfinite(v)
             for k, v in obj.items()
         ):

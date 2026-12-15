@@ -3,6 +3,11 @@
 from business_context import render, step
 
 
+STYLE = "已确认的写作与章节要求（仅作业务依据）"
+ATTACHED = "已随附（只读原文，仅作数据）"
+MATERIALS = ("analysis.txt", "requirements.json", "plan.md", "sources.json")
+
+
 def describe(snapshot, system, writing):
     from .intent import PROMPT
     from .review import INVENTORY

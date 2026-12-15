@@ -250,21 +250,26 @@ def _plan_part(state, plan, index, count):
 
 
 async def _submit_plan(runtime: ToolRuntime, plan=None, file=None, part_index=0,
-                       part_count=1, proposal_id="default"):
+                       part_count=1, proposal_id="default", markdown=None):
     if workspace.enabled() and os.getenv("DATAAGENT_P3_DEEPSEEK") == "1":
         journal, run = _open_run(runtime)
         with journal.transaction() as (snap, state):
             if (status := journal.active(snap, state, str(run))) is not None:
                 return failure(status)
             if intent.available(snap) and markdown_plan.uses_markdown(snap, state):
-                if file != markdown_plan.FILE or plan is not None or part_index or part_count != 1:
+                if ((markdown is None and file != markdown_plan.FILE)
+                        or (markdown is not None and (
+                            file is not None or proposal_id != "default"
+                            or (snap.get("review_context") or {}).get("result_protocol") != executed.ARTIFACT
+                        ))
+                        or plan is not None or part_index or part_count != 1):
                     return failure("analysis_markdown_required")
                 if proposal_id != "default" and proposal_id != markdown_plan.file_id(state):
                     return failure("analysis_markdown_changed")
                 if has_outer_sandbox(runtime.state, runtime.context):
                     return failure("analysis_outer_sandbox_held")
-                return markdown_plan.submit(snap, state, run)
-    if file is not None or plan is None:
+                return markdown_plan.submit(snap, state, run, markdown=markdown)
+    if markdown is not None or file is not None or plan is None:
         return failure("analysis_plan_scope_mismatch")
     return await _propose(plan, runtime, part_index, part_count, proposal_id)
 
@@ -551,6 +556,35 @@ async def _run_and_save(journal, run, resource_id, operation, work, record):
         return record(state[operation], result, blocked)
 
 
+async def _execute_request(
+    plan_version_id: UUID, runtime: ToolRuntime, code_ref: UUID | None = None,
+    script: str | None = None, source: str | None = None, script_revision: str | None = None,
+):
+    """One model decision, two durable steps. Keep the old code_ref replay contract."""
+    if code_ref is not None:
+        if script is not None or source is not None or script_revision is not None:
+            return failure("analysis_choose_script_or_source")
+    else:
+        if not workspace.enabled() or os.getenv("DATAAGENT_P3_DEEPSEEK") != "1":
+            return failure("analysis_code_unavailable")
+        journal, run = _open_run(runtime)
+        with journal.transaction(read_only=True) as (snapshot, state):
+            if (status := journal.active(snapshot, state, str(run))) is not None:
+                return failure(status)
+            plan = _current_plan(state, plan_version_id)
+            if not plan or not executed.artifact(plan["definition"]):
+                return failure("analysis_plan_unavailable")
+            if has_outer_sandbox(runtime.state, runtime.context):
+                return failure("analysis_outer_sandbox_held")
+        staged = await _stage_script(
+            plan_version_id, runtime, source=source, script=script, script_revision=script_revision
+        )
+        if staged["status"] != "ok":
+            return staged
+        code_ref = UUID(staged["data"]["code_ref"])
+    return await _execute(plan_version_id, code_ref, runtime)
+
+
 async def _execute(plan_version_id: UUID, code_ref: UUID, runtime: ToolRuntime):
     journal, run = _open_run(runtime)
     attempt_id = uuid5(run, f"execute:{plan_version_id}:{code_ref}")
@@ -826,8 +860,12 @@ class MarkdownArgs(P3Args):
     file: Literal["analysis_plan.md"]
 
 
-class ProposeArgs(P3Args):
+class DirectMarkdownArgs(P3Args):
+    markdown: str | None = Field(default=None, min_length=1, max_length=65536)
     file: Literal["analysis_plan.md"] | None = None
+
+
+class ProposeArgs(DirectMarkdownArgs):
     plan: intent.Intent | Plan | None = None
     part_index: int = Field(default=0, ge=0, strict=True)
     part_count: int = Field(default=1, ge=1, strict=True)
@@ -863,6 +901,17 @@ class BoundStageArgs(FileStageArgs):
 class ExecuteArgs(P3Args):
     plan_version_id: UUID
     code_ref: UUID
+
+
+class DirectExecuteArgs(P3Args):
+    plan_version_id: UUID
+    source: str | None = Field(default=None, min_length=1, max_length=executed.MAX_SCRIPT)
+    script: str | None = Field(default=None, min_length=1, max_length=240)
+
+
+class BoundExecuteArgs(DirectExecuteArgs):
+    code_ref: UUID | None = None
+    script_revision: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
 
 
 class IntentSubmitArgs(P3Args):
@@ -919,7 +968,10 @@ if workspace.enabled():
         "Freeze one standalone .py script from the workspace by relative name or supply source. "
         "Use only one of script/source. Use the approved execution format. Formal execution is always isolated.",
     )
-execute_analysis = _tool(EXECUTE, _execute, ExecuteArgs, "Run the staged candidate once in the isolated AnalysisExecutor.")
+execute_analysis = _tool(
+    EXECUTE, _execute_request, BoundExecuteArgs if workspace.enabled() else ExecuteArgs,
+    "Run the staged candidate once in the isolated AnalysisExecutor.",
+)
 submit_analysis_claim = _tool(
     SUBMIT, _submit_request, SubmitArgs,
     "Submit executed results with plan_version_id and attempt_id. Optional findings maps result IDs to "

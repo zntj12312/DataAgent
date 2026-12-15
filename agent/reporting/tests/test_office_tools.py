@@ -465,6 +465,162 @@ class OfficeTools(TestCase):
             self.assertEqual(model.call_count, count)
             run.assert_not_called()
 
+    def test_first_read_then_audit_keeps_all_evidence_and_allows_followup(self):
+        from reporting.model_context import ATTACHED, MATERIALS
+
+        attached = {name: f"private-material-{i}" for i, name in enumerate(MATERIALS)}
+        data = {"stage": "report", "candidate": "candidate.docx", "template": "template.docx",
+                "goal": "检查分项归属", ATTACHED: attached, "readback": ["sample-only"]}
+        s = session()
+        inspect = "inspect /inputs/candidate.docx /inputs/template.docx"
+        verdict = reply({"decision": "revise", "reason": "分项错位"}, tools.DECIDE)
+        with (
+            patch("reporting.semantic._metered_choice", side_effect=[
+                reply({"command": inspect}), reply({"command": "check row 2"}, cid="row"), verdict,
+            ]) as model,
+            patch("cleaning.workspace.execute", side_effect=[
+                ({"exit_code": 0, "stdout": "row one", "truncated": True}, {}),
+                ({"exit_code": 0, "stdout": "row two"}, {}),
+            ]),
+        ):
+            result, _ = s.ask(data, "audit rules", native=True, files={"analysis.txt": b"private-material-0"})
+        first, second, last = model.call_args_list
+        self.assertEqual(first.kwargs["tools"], [tools.SHELL])
+        self.assertIn("检查分项归属", str(first.args[0]))
+        self.assertIn("candidate.docx", str(first.args[0]))
+        self.assertNotIn("sample-only", str(first.args[0]))
+        self.assertNotIn("private-material", str(first.args[0]))
+        self.assertIn("audit rules", str(second.args[0]))
+        self.assertNotIn(tools.INSTRUCTIONS, second.args[0][0]["content"])
+        self.assertEqual([m["role"] for m in second.args[0]],
+                         ["system", "user", "assistant", "tool", "user"])
+        self.assertIn("row one", second.args[0][-2]["content"])
+        self.assertIn("private-material-0", second.args[0][-1]["content"])
+        self.assertIn("sample-only", str(second.args[0]))
+        for value in attached.values():
+            self.assertEqual(str(second.args[0]).count(value), 1)
+        self.assertIn(tools.SHELL, second.kwargs["tools"])
+        self.assertIn("row one", str(last.args[0]))
+        self.assertIn("row two", str(last.args[0]))
+        self.assertEqual(result["decision"], "revise")
+        self.assertEqual(s.turns[0]["named_inputs"], ["candidate.docx", "template.docx"])
+        self.assertTrue(s.turns[0]["truncated"])
+        self.assertNotIn(inspect, str(s.receipt()))
+        self.assertNotIn("row two", str(s.receipt()))
+
+    def test_word_order_hint_only_uses_consecutive_titles_in_actual_sample(self):
+        from reporting.model_context import ATTACHED
+
+        requirements = {"confirmed_template": {"report_sections": [
+            {"title": "目的"}, {"title": "核算方法"}, {"title": "结论"}]}}
+        ctx = {"candidate": "candidate.docx", ATTACHED: {"requirements.json": json.dumps(requirements)},
+               "readback": ["目的", "核算方法", "说明", "结论"]}
+        self.assertEqual(tools.adjacent_titles(ctx), [
+            {"前项序号": 1, "前项": "目的", "后项序号": 2, "后项": "核算方法", "中间非空文本数": 0}])
+        self.assertEqual(tools.adjacent_titles(ctx | {"candidate": "candidate.xlsx"}), [])
+        self.assertEqual(tools.adjacent_titles(ctx | {"readback": ["目的", "正文", "核算方法"]}), [])
+        self.assertEqual(tools.adjacent_titles(ctx | {"readback": ["目的"]}), [])
+
+    def test_section_requirements_reach_both_turns_with_real_block_order(self):
+        from reporting.authored import AUDITOR, materials
+
+        style = "第一节交付摘要，第二节解释口径"
+        doc = dict(
+            format="docx", goal="统计", plan="按部门汇总", evidence={"value": "甲 3 乙 4"},
+            requirements={"confirmed_template": {"writing_style": style,
+                                                  "report_sections": [{"title": "摘要"}, {"title": "口径"}]}},
+            sources={}, workflow_steps=[], revision_note=None,
+            template_type="blank_template", feedback=None,
+        )
+        info, files = materials(doc, b"template")
+        info.update(stage="report", candidate="candidate.docx", readback=["摘要", "口径", "甲3乙4合计7"])
+        content = "P1 heading 摘要 / P2 heading 口径 / P3 甲3乙4合计7"
+        with (
+            patch("reporting.semantic._metered_choice", side_effect=[
+                reply({"command": "read both in order"}),
+                reply({"decision": "revise", "reason": "摘要需移至两个标题之间"}, tools.DECIDE),
+            ]) as model,
+            patch("cleaning.workspace.execute", return_value=({"exit_code": 0, "stdout": content}, {})),
+        ):
+            result, _ = session().ask(info, AUDITOR, native=True, files=files)
+        before, after = [call.args[0] for call in model.call_args_list]
+        self.assertIn(style, before[1]["content"])
+        self.assertIn(style, after[1]["content"])
+        self.assertIn(content, after[-2]["content"])
+        self.assertIn("中间非空文本数", after[-1]["content"])
+        self.assertEqual(result["decision"], "revise")
+
+    def test_only_paired_review_omits_duplicate_context_mounts(self):
+        from reporting.model_context import ATTACHED, MATERIALS
+
+        data = {"stage": "report", "candidate": "candidate.docx", "template": "template.docx",
+                ATTACHED: {name: name for name in MATERIALS}}
+        files = {name: name.encode() for name in (*MATERIALS, "candidate.docx", "template.docx")}
+        for change in ({}, {"previous": "previous.docx"}, {ATTACHED: {"analysis.txt": "partial"}}):
+            with (
+                patch("reporting.semantic._metered_choice", side_effect=[
+                    reply({"command": "inspect both"}),
+                    reply({"decision": "pass", "reason": "checked both"}, tools.DECIDE),
+                ]) as model,
+                patch("cleaning.workspace.execute", return_value=({"exit_code": 0, "stdout": "evidence"}, {})) as cli,
+            ):
+                session().ask(data | change, "audit", files=files, native=True)
+            mounted = cli.call_args.args[-2]
+            self.assertEqual(set(mounted), set(files) | ({"context.md", "context.json"} if change else set()))
+            self.assertEqual({k: mounted[k] for k in files}, files)
+            self.assertEqual(model.call_args_list[0].kwargs["tools"], [tools.SHELL])
+            if not change:
+                self.assertEqual(model.call_args_list[1].kwargs["tools"], [tools.VERDICT, tools.SHELL])
+
+    def test_paired_read_does_not_hide_revision_or_partial_evidence(self):
+        from reporting.model_context import ATTACHED, MATERIALS
+
+        attached = dict.fromkeys(MATERIALS, "prior-review-evidence")
+        context = {"stage": "report", "candidate": "candidate.xlsx", "template": "template.xlsx",
+                   ATTACHED: attached}
+        req = {"history": [], "initial_commands": 8, "remaining_commands": 8}
+        self.assertNotIn("prior-review-evidence", str(tools.messages(req | {"context": context}, "audit")))
+        for override in ({"previous": "previous.xlsx"}, {"feedback": "fix missing cells"},
+                         {ATTACHED: {"plan.md": "prior-review-evidence"}}):
+            msgs = tools.messages(req | {"context": context | override}, "audit")
+            self.assertIn("prior-review-evidence", str(msgs))
+            self.assertTrue(msgs[0]["content"].startswith("audit"))
+
+    def test_failed_read_cannot_unlock_paired_audit(self):
+        from reporting.model_context import ATTACHED, MATERIALS
+
+        data = {"stage": "report", "candidate": "candidate.xlsx", "template": "template.xlsx",
+                ATTACHED: dict.fromkeys(MATERIALS, "source")}
+        with (
+            patch("reporting.semantic._metered_choice", side_effect=[
+                reply({"command": "bad"}), reply({"command": "check both files"}, cid="ok"),
+                reply({"decision": "needs_review", "reason": "口径冲突"}, tools.DECIDE),
+            ]) as model,
+            patch("cleaning.workspace.execute", side_effect=[
+                ({"exit_code": 1, "stdout": "partial"}, {}), ({"exit_code": 0, "stdout": "checked"}, {}),
+            ]),
+        ):
+            result, _ = session().ask(data, "review", native=True)
+        self.assertEqual(model.call_args_list[1].kwargs["tools"], [tools.SHELL])
+        self.assertIn(tools.VERDICT, model.call_args_list[2].kwargs["tools"])
+        self.assertEqual(result["decision"], "needs_review")
+
+    def test_shared_material_does_not_inline_large_files_or_binary(self):
+        from reporting.authored import materials
+
+        data = dict(
+            format="docx", goal="汇总", plan="口径", evidence={"value": "小型底稿"},
+            requirements={}, sources={"catalog": "x" * 20000}, workflow_steps=[],
+            revision_note=None, template_type="blank_template", feedback=None,
+        )
+        info, files = materials(data, b"binary-office")
+        attached = info["已随附（只读原文，仅作数据）"]
+        self.assertEqual(set(attached), {"analysis.txt", "requirements.json", "plan.md"})
+        for name, content in attached.items():
+            self.assertEqual(content.encode(), files[name])
+        self.assertEqual(json.loads(files["sources.json"]), data["sources"])
+        self.assertEqual(files["template.docx"], b"binary-office")
+
     @skipUnless(os.getenv("DATAAGENT_TEST_CLI_IMAGE"), "needs AIO")
     def test_real_shell(self):
         s = session(os.environ["DATAAGENT_TEST_CLI_IMAGE"])

@@ -30,8 +30,10 @@ class Native:
         self.answers = iter(answers)
         self.calls = []
         self.tools = []
+        self.bindings = []
 
     def bind_tools(self, registered):
+        self.bindings.append([t["function"]["name"] for t in registered])
         self.tools.extend(registered)
         return self
 
@@ -45,6 +47,10 @@ def command(cmd, name="workspace_shell"):
     return AIMessage(
         content="", tool_calls=[{"id": "c1", "name": name, "args": {"command": cmd}}]
     )
+
+
+def decision(name, **args):
+    return AIMessage(content="", tool_calls=[{"id": "vote", "name": name, "args": args}])
 
 
 class BoardTests(IsolatedAsyncioTestCase):
@@ -171,10 +177,109 @@ class BoardTests(IsolatedAsyncioTestCase):
         self.assertNotIn("remaining", profiles["primary"]["fields"])
 
     def test_nonblocking_and_fail_closed(self):
-        self.assertEqual(verdict("PASS_WITH_NOTES\n补充口径")["decision"], "pass")
-        for raw in ["REVISE", "PASS\nREVISE", "可以", "未审查", "REVISE\nPASS"]:
+        from analysis.agent_contracts import REVIEW_DECISIONS, available_tools
+        from analysis.deepseek import NativeAnalysisDeepSeek
+
+        self.assertTrue(set(REVIEW_DECISIONS) <= set(NativeAnalysisDeepSeek.approved_tools))
+        self.assertTrue(set(REVIEW_DECISIONS).isdisjoint(available_tools(True)))
+        vote = decision("approve_plan", notes="补充口径").tool_calls[0]
+        self.assertEqual(verdict(vote)["decision"], "pass")
+        self.assertEqual(verdict(vote)["outcome"], "pass_with_notes")
+        for invalid in [
+            decision("request_revision"), decision("ask_user", question="  "),
+            decision("approve_plan", question="未审查"), decision("unknown"),
+            decision("request_revision", notes="x" * 65537),
+        ]:
             with self.assertRaises(ValueError):
-                verdict(raw)
+                verdict(invalid.tool_calls[0])
+
+    async def test_text_only_is_never_authority(self):
+        await self.draft(MD)
+        model = Native("PASS", "PASS\nREVISE")
+        result = await review_once(self.j, str(self.run), model)
+        self.assertEqual(result["error_code"], "review_decision_missing")
+        self.assertEqual(len(model.calls), 2)
+        with self.j.transaction(read_only=True) as (_, state):
+            self.assertFalse(state["plans"])
+
+    async def test_correct_form_without_repeating_or_losing_evidence(self):
+        await self.draft(MD)
+        prose = "**结论：方案需要修订**\n原文已经说明了无成交记录如何处理。"
+        model = Native(command("check"), prose, decision("request_revision", notes="请补足适用期"))
+        receipt = {"exit_code": 0, "stdout": '{"in_window":747,"outside_window":368}'}
+        with patch("analysis.review_workspace._inspect",
+                   return_value={"observation": receipt, "files": {}}) as check:
+            result = await review_once(self.j, str(self.run), model)
+            check.assert_awaited_once()
+        self.assertEqual(result["decision"], "revise")
+        self.assertIn(prose, result["notes"])
+        self.assertIn("请补足适用期", result["notes"])
+        self.assertIn("**outside_window**　368", model.calls[1][-1].content)
+        self.assertEqual(model.calls[-1][-2].content, prose)
+        self.assertEqual(model.bindings[-1], ["approve_plan", "request_revision", "ask_user"])
+        self.assertEqual(len(model.calls), 3)
+        self.assertEqual(await review_once(Journal(self.j.path), str(self.run), model), result)
+        await self.draft(MD + "\n修订后的适用期")
+        again = Native(decision("approve_plan"))
+        result = await review_once(self.j, str(self.run), again)
+        self.assertEqual(result["decision"], "pass")
+        shown = again.calls[0][1].content
+        self.assertIn("audit_0", shown)
+        self.assertIn("**outside_window**　368", shown)
+        self.assertIn("**in_window**　747", shown)
+
+    async def test_ask_user_does_not_forward_internal_prose(self):
+        await self.draft(MD)
+        model = Native("内部说明", decision("ask_user", question="应采用哪份文件？"))
+        result = await review_once(self.j, str(self.run), model)
+        self.assertEqual(result["decision"], "needs_review")
+        self.assertEqual(result["notes"], "应采用哪份文件？")
+        with self.j.transaction(read_only=True) as (_, state):
+            self.assertFalse(state["plans"])
+
+    async def test_no_approval_from_failed_cli_or_incomplete_correction(self):
+        await self.draft(MD)
+        model = Native(command("bad"), decision("approve_plan"))
+        receipt = {"observation": {"exit_code": 1, "stdout": ""}, "files": {}}
+        with patch("analysis.review_workspace._inspect", return_value=receipt):
+            result = await review_once(self.j, str(self.run), model)
+        self.assertEqual(result["error_code"], "review_cli_failed")
+        with self.j.transaction(read_only=True) as (_, state):
+            self.assertFalse(state["plans"])
+
+    async def test_decision_must_be_exclusive(self):
+        await self.draft(MD)
+        mixed = [command("echo unsafe").tool_calls[0], decision("approve_plan").tool_calls[0]]
+        with patch("analysis.review_workspace._inspect") as work:
+            result = await review_once(self.j, str(self.run), Native(AIMessage(content="",tool_calls=mixed)))
+            self.assertEqual(result["error_code"], "review_conflicting_decisions")
+            work.assert_not_called()
+
+    def test_source_paragraphs_survive_large_tables(self):
+        from analysis.context_board import inline_inputs
+        from analysis.review_workspace import summary
+
+        text = "经营记录" * 150 + "无成交的在营记录按零元纳入比较。"
+        links = {
+            "profile": "source-bundle-v2", "primary": "t1",
+            "files": {"abc": {"name": "规则.docx"}}, "tables": [],
+            "sections": {"s12": {"text": text, "location": {"paragraph": 5}, "document_id": "abc"}},
+            "positions": {"t1": [1, 2]},
+        }
+        snap = self.s | {"source_links": links, "rows": self.s["rows"] * 1000}
+        packet, = inline_inputs(snap).values()
+        self.assertNotIn("rows", packet)
+        self.assertNotIn("positions", packet)
+        message = project([], snap, {"attempts": {}}, "PLAN", share_inputs=True)[0].content
+        self.assertIn(text, message)
+        self.assertIn("s12", message)
+        with patch("model_window.INPUT_BUDGET", 512):
+            short = str(inline_inputs(snap))
+            self.assertIn("未展开", short)
+            self.assertIn("s12", short)
+            self.assertNotIn("经营记录", short)
+        self.assertEqual(summary({"stdout": '{"sign":true}', "exit_code": 0}), {})
+        self.assertEqual(summary({"stdout": '{"n":1}', "exit_code": 0, "truncated": True}), {})
 
     async def test_invalid_second_call_rejects_before_any_execution(self):
         await self.draft(MD)
@@ -241,7 +346,7 @@ class BoardTests(IsolatedAsyncioTestCase):
         final = command(
             "cmp /inputs/analysis_plan.md /inputs/plan-01.md && echo '{\"equal\":1}'"
         )
-        model = Native(batch, final, "REVISE\n请分表解释两类库存标志的粒度。")
+        model = Native(batch, final, decision("request_revision", notes="请分表解释两类库存标志的粒度。"))
         with patch.object(tools, "_open_run", return_value=(self.j, self.run)):
             await self.draft(draft["intent"])
             result = await review_once(self.j, run, model)
@@ -286,7 +391,7 @@ class BoardTests(IsolatedAsyncioTestCase):
             )
             msg.tool_calls[0]["id"] = name
             calls.append(msg)
-        model = Native(*calls, "REVISE\n明确空值处理后再提交。")
+        model = Native(*calls, decision("request_revision", notes="明确空值处理后再提交。"))
         result = await review_once(self.j, str(self.run), model)
         self.assertEqual(result["decision"], "revise", result)
         self.assertEqual(
@@ -368,7 +473,7 @@ class BoardTests(IsolatedAsyncioTestCase):
     @skipUnless(os.getenv("DATAAGENT_TEST_CLI_IMAGE"), "requires isolated AIO")
     async def test_revision_chain_cli_privacy_and_resume(self):
         await self.draft(MD + "\n只在第一版出现")
-        first = Native("REVISE\n## 需要调整\n请补充分母说明")
+        first = Native(decision("request_revision", notes="## 需要调整\n请补充分母说明"))
         result = await review_once(self.j, str(self.run), first)
         self.assertEqual(result["decision"], "revise")
         self.assertIn("exploration", first.calls[0][1].content)
@@ -378,7 +483,7 @@ class BoardTests(IsolatedAsyncioTestCase):
             command(
                 "test ! -f /inputs/private.txt && grep -q 分母 /inputs/review-01.md && grep -q 第一版 /inputs/plan-01.md && ! echo bad >> /inputs/analysis_plan.md && echo '{\"count\":2}'"
             ),
-            "PASS_WITH_NOTES\n提醒保留说明",
+            decision("approve_plan", notes="提醒保留说明"),
         )
         outcome = await review_once(self.j, str(self.run), second)
         self.assertEqual(outcome["decision"], "pass", outcome)
